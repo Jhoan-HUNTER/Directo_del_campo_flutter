@@ -692,7 +692,987 @@ class DashboardPage extends StatelessWidget {
 
         trailing: const Icon(Icons.arrow_forward_ios),
 
-        onTap: () => _mostrarPendiente(context, modulo),
+
+onTap: () {
+  Widget? pagina;
+
+  switch (modulo) {
+    case 'Publicar producto':
+      pagina = const PublicarProductoPage();
+      break;
+
+    case 'Mis productos':
+      pagina = const MisProductosPage();
+      break;
+
+    case 'Consultar productos':
+      pagina = const CatalogoProductosPage();
+      break;
+
+    case 'Mis pedidos':
+      pagina = const MisPedidosPage();
+      break;
+
+    case 'Solicitudes de pedidos':
+      pagina = const SolicitudesPedidosPage();
+      break;
+  }
+
+  if (pagina != null) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => pagina!),
+    );
+  } else {
+    _mostrarPendiente(context, modulo);
+  }
+},
+
+      ),
+    );
+  }
+}
+
+
+class PublicarProductoPage extends StatefulWidget {
+  const PublicarProductoPage({super.key});
+
+  @override
+  State<PublicarProductoPage> createState() =>
+      _PublicarProductoPageState();
+}
+
+class _PublicarProductoPageState extends State<PublicarProductoPage> {
+  final _formKey = GlobalKey<FormState>();
+
+  final _nombreController = TextEditingController();
+  final _descripcionController = TextEditingController();
+  final _precioController = TextEditingController();
+  final _cantidadController = TextEditingController();
+
+  String _unidad = 'Kilogramo (kg)';
+  bool _cargando = false;
+
+  final List<String> _unidades = [
+    'Kilogramo (kg)',
+    'Arroba',
+    'Bulto',
+    'Unidad',
+    'Tonelada',
+    'Litro',
+  ];
+
+  @override
+  void dispose() {
+    _nombreController.dispose();
+    _descripcionController.dispose();
+    _precioController.dispose();
+    _cantidadController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _guardarProducto() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final usuario = Supabase.instance.client.auth.currentUser;
+
+    if (usuario == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Debes iniciar sesión para publicar.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _cargando = true);
+
+    try {
+      await Supabase.instance.client.from('products').insert({
+        'producer_id': usuario.id,
+        'name': _nombreController.text.trim(),
+        'description': _descripcionController.text.trim(),
+        'price': double.parse(
+          _precioController.text.trim().replaceAll(',', '.'),
+        ),
+        'quantity': double.parse(
+          _cantidadController.text.trim().replaceAll(',', '.'),
+        ),
+        'unit': _unidad,
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('¡Producto publicado correctamente!'),
+        ),
+      );
+
+      Navigator.pop(context);
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al guardar el producto: ${error.message}'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Ocurrió un error: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _cargando = false);
+      }
+    }
+  }
+
+  String? _validarNumero(String? value, String campo) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Ingresa $campo';
+    }
+
+    final numero = double.tryParse(value.trim().replaceAll(',', '.'));
+
+    if (numero == null || !numero.isFinite || numero <= 0) {
+      return 'Ingresa un valor numérico mayor que cero';
+    }
+
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const verde = Color(0xFF2E7D32);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F2),
+      appBar: AppBar(
+        title: const Text('Publicar producto'),
+        backgroundColor: verde,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(
+                Icons.agriculture,
+                size: 65,
+                color: verde,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Registra tu producto agrícola',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 25),
+
+              TextFormField(
+                controller: _nombreController,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre del producto',
+                  prefixIcon: Icon(Icons.eco),
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Ingresa el nombre del producto';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: _descripcionController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción',
+                  prefixIcon: Icon(Icons.description),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: _precioController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Precio por unidad (COP)',
+                  prefixIcon: Icon(Icons.attach_money),
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => _validarNumero(value, 'el precio'),
+              ),
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: _cantidadController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Cantidad disponible',
+                  prefixIcon: Icon(Icons.inventory_2),
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => _validarNumero(value, 'la cantidad'),
+              ),
+              const SizedBox(height: 16),
+
+              DropdownButtonFormField<String>(
+                initialValue: _unidad,
+                decoration: const InputDecoration(
+                  labelText: 'Unidad de medida',
+                  prefixIcon: Icon(Icons.scale),
+                  border: OutlineInputBorder(),
+                ),
+                items: _unidades.map((unidad) {
+                  return DropdownMenuItem(
+                    value: unidad,
+                    child: Text(unidad),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _unidad = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 25),
+
+              ElevatedButton.icon(
+                onPressed: _cargando ? null : _guardarProducto,
+                icon: _cargando
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(Icons.publish),
+                label: Text(
+                  _cargando ? 'Guardando...' : 'Publicar producto',
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: verde,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+class MisProductosPage extends StatefulWidget {
+  const MisProductosPage({super.key});
+
+  @override
+  State<MisProductosPage> createState() => _MisProductosPageState();
+}
+
+class _MisProductosPageState extends State<MisProductosPage> {
+  late Future<List<Map<String, dynamic>>> _productosFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarProductos();
+  }
+
+  void _cargarProductos() {
+    final usuario = Supabase.instance.client.auth.currentUser;
+
+    if (usuario == null) {
+      _productosFuture = Future.value([]);
+      return;
+    }
+
+    _productosFuture = Supabase.instance.client
+        .from('products')
+        .select()
+        .eq('producer_id', usuario.id)
+        .order('created_at', ascending: false);
+  }
+
+  Future<void> _actualizarProductos() async {
+    setState(() {
+      _cargarProductos();
+    });
+    await _productosFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const verde = Color(0xFF2E7D32);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F2),
+      appBar: AppBar(
+        title: const Text('Mis productos'),
+        backgroundColor: verde,
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _productosFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'No se pudieron cargar los productos:\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
+          final productos = snapshot.data ?? [];
+
+          if (productos.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(25),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.inventory_2_outlined,
+                      size: 75,
+                      color: verde,
+                    ),
+                    SizedBox(height: 15),
+                    Text(
+                      'Todavía no has publicado productos.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Cuando publiques uno, aparecerá aquí.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _actualizarProductos,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: productos.length,
+              itemBuilder: (context, index) {
+                final producto = productos[index];
+
+                final nombre = producto['name'] ?? 'Sin nombre';
+                final descripcion = producto['description'] ?? '';
+                final precio = producto['price'];
+                final cantidad = producto['quantity'];
+                final unidad = producto['unit'] ?? '';
+                final disponible = producto['is_available'] == true;
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.eco,
+                              color: verde,
+                              size: 30,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                nombre.toString(),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (descripcion.toString().isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(descripcion.toString()),
+                        ],
+                        const SizedBox(height: 12),
+                        Text(
+                          'Precio: \$${precio ?? 0} COP',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text('Cantidad: $cantidad $unidad'),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(
+                              disponible
+                                  ? Icons.check_circle
+                                  : Icons.cancel,
+                              color: disponible
+                                  ? Colors.green
+                                  : Colors.red,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              disponible ? 'Disponible' : 'No disponible',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+
+class CatalogoProductosPage extends StatefulWidget {
+  const CatalogoProductosPage({super.key});
+
+  @override
+  State<CatalogoProductosPage> createState() =>
+      _CatalogoProductosPageState();
+}
+
+class _CatalogoProductosPageState extends State<CatalogoProductosPage> {
+  late Future<List<Map<String, dynamic>>> _productosFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarProductos();
+  }
+
+  void _cargarProductos() {
+    _productosFuture = Supabase.instance.client
+        .from('products')
+        .select()
+        .eq('is_available', true)
+        .order('created_at', ascending: false);
+  }
+
+  Future<void> _solicitarProducto(
+    Map<String, dynamic> producto,
+  ) async {
+    final usuario = Supabase.instance.client.auth.currentUser;
+
+    if (usuario == null) return;
+
+    final controlador = TextEditingController();
+
+    final textoCantidad = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Solicitar ${producto['name']}'),
+        content: TextField(
+          controller: controlador,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+          ),
+          decoration: InputDecoration(
+            labelText: 'Cantidad (${producto['unit']})',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              controlador.text,
+            ),
+            child: const Text('Enviar solicitud'),
+          ),
+        ],
+      ),
+    );
+
+    controlador.dispose();
+
+    if (textoCantidad == null || !mounted) return;
+
+    final cantidad = double.tryParse(
+      textoCantidad.trim().replaceAll(',', '.'),
+    );
+
+    if (cantidad == null || !cantidad.isFinite || cantidad <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ingresa una cantidad válida.')),
+      );
+      return;
+    }
+
+    try {
+      await Supabase.instance.client.from('order_requests').insert({
+        'product_id': producto['id'],
+        'buyer_id': usuario.id,
+        'quantity': cantidad,
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Solicitud enviada correctamente.'),
+        ),
+      );
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo solicitar: ${error.message}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $error')),
+      );
+    }
+  }
+
+  Future<void> _actualizar() async {
+    setState(_cargarProductos);
+    await _productosFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F2),
+      appBar: AppBar(
+        title: const Text('Catálogo de productos'),
+        backgroundColor: const Color(0xFF2E7D32),
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _productosFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error al cargar productos: ${snapshot.error}'),
+            );
+          }
+
+          final productos = snapshot.data ?? [];
+
+          if (productos.isEmpty) {
+            return const Center(
+              child: Text('Todavía no hay productos disponibles.'),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _actualizar,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: productos.length,
+              itemBuilder: (context, index) {
+                final producto = productos[index];
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          producto['name'].toString(),
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          producto['description']?.toString() ?? '',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Precio: \$${producto['price']} COP',
+                        ),
+                        Text(
+                          'Disponible: ${producto['quantity']} '
+                          '${producto['unit']}',
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () =>
+                                _solicitarProducto(producto),
+                            icon: const Icon(Icons.shopping_cart),
+                            label: const Text('Solicitar producto'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2E7D32),
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class SolicitudesPedidosPage extends StatefulWidget {
+  const SolicitudesPedidosPage({super.key});
+
+  @override
+  State<SolicitudesPedidosPage> createState() =>
+      _SolicitudesPedidosPageState();
+}
+
+class _SolicitudesPedidosPageState
+    extends State<SolicitudesPedidosPage> {
+  late Future<List<Map<String, dynamic>>> _solicitudesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarSolicitudes();
+  }
+
+  void _cargarSolicitudes() {
+    _solicitudesFuture = Supabase.instance.client
+        .from('order_requests')
+        .select('id, buyer_id, quantity, status, created_at, products(name, unit)')
+        .order('created_at', ascending: false);
+  }
+
+  Future<void> _responderPedido(
+    String id,
+    String estado,
+  ) async {
+    try {
+      await Supabase.instance.client
+          .from('order_requests')
+          .update({'status': estado})
+          .eq('id', id);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            estado == 'aceptado'
+                ? 'Pedido aceptado correctamente.'
+                : 'Pedido rechazado correctamente.',
+          ),
+        ),
+      );
+
+      setState(_cargarSolicitudes);
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: ${error.message}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F2),
+      appBar: AppBar(
+        title: const Text('Solicitudes de pedidos'),
+        backgroundColor: const Color(0xFF2E7D32),
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _solicitudesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error al cargar solicitudes: ${snapshot.error}'),
+            );
+          }
+
+          final solicitudes = snapshot.data ?? [];
+
+          if (solicitudes.isEmpty) {
+            return const Center(
+              child: Text('No tienes solicitudes de pedidos.'),
+            );
+          }
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: solicitudes.length,
+            itemBuilder: (context, index) {
+              final pedido = solicitudes[index];
+              final producto =
+                  pedido['products'] as Map<String, dynamic>? ?? {};
+
+              final estado = pedido['status'].toString();
+              final pendiente = estado == 'pendiente';
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 14),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        producto['name']?.toString() ?? 'Producto',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Cantidad solicitada: ${pedido['quantity']} '
+                          '${producto['unit'] ?? ''}'),
+                      Text(
+                        'Comprador: ${pedido['buyer_id']}',
+                      ),
+                      Text('Estado: ${estado.toUpperCase()}'),
+                      if (pendiente) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () => _responderPedido(
+                                  pedido['id'].toString(),
+                                  'aceptado',
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF2E7D32),
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Aceptar'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => _responderPedido(
+                                  pedido['id'].toString(),
+                                  'rechazado',
+                                ),
+                                child: const Text('Rechazar'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class MisPedidosPage extends StatefulWidget {
+  const MisPedidosPage({super.key});
+
+  @override
+  State<MisPedidosPage> createState() => _MisPedidosPageState();
+}
+
+class _MisPedidosPageState extends State<MisPedidosPage> {
+  late Future<List<Map<String, dynamic>>> _pedidosFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarPedidos();
+  }
+
+  void _cargarPedidos() {
+    final usuario = Supabase.instance.client.auth.currentUser;
+
+    if (usuario == null) {
+      _pedidosFuture = Future.value([]);
+      return;
+    }
+
+    _pedidosFuture = Supabase.instance.client
+        .from('order_requests')
+        .select('id, quantity, status, created_at, products(name, unit, price)')
+        .eq('buyer_id', usuario.id)
+        .order('created_at', ascending: false);
+  }
+
+  Future<void> _actualizarPedidos() async {
+    setState(_cargarPedidos);
+    await _pedidosFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F2),
+      appBar: AppBar(
+        title: const Text('Mis pedidos'),
+        backgroundColor: const Color(0xFF2E7D32),
+        foregroundColor: Colors.white,
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _pedidosFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error al consultar pedidos: ${snapshot.error}'),
+            );
+          }
+
+          final pedidos = snapshot.data ?? [];
+
+          if (pedidos.isEmpty) {
+            return const Center(
+              child: Text('Todavía no has realizado pedidos.'),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _actualizarPedidos,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: pedidos.length,
+              itemBuilder: (context, index) {
+                final pedido = pedidos[index];
+                final producto =
+                    pedido['products'] as Map<String, dynamic>? ?? {};
+
+                final estado = pedido['status'].toString();
+
+                final Color colorEstado = switch (estado) {
+                  'aceptado' => Colors.green,
+                  'rechazado' => Colors.red,
+                  _ => Colors.orange,
+                };
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          producto['name']?.toString() ?? 'Producto',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Cantidad solicitada: ${pedido['quantity']} '
+                          '${producto['unit'] ?? ''}',
+                        ),
+                        Text('Precio registrado: \$${producto['price']} COP'),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Text(
+                              'Estado: ',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              estado.toUpperCase(),
+                              style: TextStyle(
+                                color: colorEstado,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
